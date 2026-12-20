@@ -1,5 +1,7 @@
 # หางานกรุงเทพ
 
+> **เลิกใช้แล้ว (20 ธ.ค. 2569): ย้ายไป jobapp แล้ว ห้าม deploy** หน้า `/admin` ย้ายไปอยู่ในแอปจริง repo `jrratchapholwork-dev/jobapp` (branch `claude/admin-dashboard`) ใช้ฐานข้อมูล ล็อกอิน และ Jooble key เดียวกับแอปจริง โค้ดใน repo นี้เก็บไว้ดูเฉยๆ ไม่ต้องสร้าง Neon หรือ Vercel ให้มัน
+
 เว็บรวมงานในกรุงเทพ ใช้ Next.js + Neon (ฐานข้อมูล Postgres) + Vercel มีหน้าภาพรวมสำหรับ admin ที่ `/admin`
 
 ## ทำอะไรได้บ้าง
