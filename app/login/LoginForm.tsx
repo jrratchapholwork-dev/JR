@@ -1,18 +1,22 @@
 'use client';
 
 import { useActionState } from 'react';
-import { sendMagicLink } from './actions';
+import { loginAction } from './actions';
 
 export function LoginForm() {
-  const [state, action, pending] = useActionState(sendMagicLink, null);
+  const [state, action, pending] = useActionState(loginAction, null);
   return (
     <form action={action} className="login">
       <label>
         <span>อีเมล</span>
-        <input name="email" type="email" required autoComplete="email" />
+        <input name="email" type="email" required autoComplete="username" />
       </label>
-      <button className="btn btn-primary" disabled={pending}>{pending ? 'กำลังส่ง…' : 'ส่งลิงก์ล็อกอิน'}</button>
-      {state && <p className="muted small">{state.message}</p>}
+      <label>
+        <span>รหัสผ่าน</span>
+        <input name="password" type="password" required autoComplete="current-password" />
+      </label>
+      <button className="btn btn-primary" disabled={pending}>{pending ? 'กำลังตรวจ…' : 'เข้าสู่ระบบ'}</button>
+      {state && <p className="muted small" role="status">{state.message}</p>}
     </form>
   );
 }

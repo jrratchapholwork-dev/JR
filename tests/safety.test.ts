@@ -30,12 +30,20 @@ test('ไม่มีลิงก์ไป /admin จากหน้าไหน
   }
 });
 
-test('ไม่มีการใช้ service role key ในโค้ดฝั่ง browser', () => {
+test('ไม่มีค่าลับหรือตัวต่อฐานข้อมูลในโค้ดฝั่ง browser', () => {
   for (const f of code) {
     const s = readFileSync(f, 'utf8');
     if (s.includes("'use client'")) {
-      expect(s.includes('SERVICE_ROLE'), path.relative(ROOT, f)).toBe(false);
-      expect(s.includes('db/supabase'), path.relative(ROOT, f)).toBe(false);
+      for (const bad of ['DATABASE_URL', 'SESSION_SECRET', 'ADMIN_PASSWORD', 'db/neon', 'auth/token']) {
+        expect(s.includes(bad), `${path.relative(ROOT, f)} มี ${bad}`).toBe(false);
+      }
     }
+  }
+});
+
+test('ไม่มีรหัสผ่านหรืออีเมลจริงฝังในโค้ด', () => {
+  for (const f of code) {
+    const s = readFileSync(f, 'utf8');
+    expect(/@gmail\.com/i.test(s), path.relative(ROOT, f)).toBe(false);
   }
 });

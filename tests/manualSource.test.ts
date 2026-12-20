@@ -33,9 +33,10 @@ describe('บันทึกกล่อง C', () => {
     expect(r.approx_count).toBe(17600);
   });
 
-  test('ใช้ anon key ยิงตรงเข้าฐานข้อมูล ก็แก้/อ่านตาราง admin ไม่ได้ (RLS)', async () => {
+  test('บัญชีฐานข้อมูลอื่นที่ไม่ใช่เจ้าของ (แม้ได้สิทธิ์ตาราง) ก็แก้/อ่านตาราง admin ไม่ได้ (RLS)', async () => {
     const { db } = await freshDb();
-    await db.exec('set role anon');
+    await db.exec('create role outsider nologin; grant usage on schema public to outsider; grant all on all tables in schema public to outsider;');
+    await db.exec('set role outsider');
     const upd = await db.query("update manual_sources set approx_count = 1 returning id");
     expect(upd.rows).toHaveLength(0);
     const sel = await db.query('select * from manual_sources');

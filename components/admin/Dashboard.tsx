@@ -11,7 +11,7 @@ import { LiveCheckPanel } from './LiveCheckPanel';
 import { ManualSourceCard } from './ManualSourceCard';
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
-type Props = { data: DashboardData; now: Date; liveCheckAction: Action; saveManualAction: Action };
+type Props = { data: DashboardData; now: Date; liveCheckAction: Action; saveManualAction: Action; logoutAction?: () => Promise<void> };
 
 const n = (x: number | null | undefined) => (x === null || x === undefined ? '—' : x.toLocaleString('en-US'));
 
@@ -31,7 +31,7 @@ function Updated({ at, now, empty }: { at: string | null | undefined; now: Date;
   );
 }
 
-export function Dashboard({ data, now, liveCheckAction, saveManualAction }: Props) {
+export function Dashboard({ data, now, liveCheckAction, saveManualAction, logoutAction }: Props) {
   const success = data.latest_success_check;
   const latest = data.latest_check;
   const latestFailed = latest && latest.status === 'failed' && (!success || latest.started_at > success.started_at);
@@ -55,6 +55,11 @@ export function Dashboard({ data, now, liveCheckAction, saveManualAction }: Prop
       <header className="admin-header">
         <h1>ภาพรวมงาน</h1>
         <p className="muted small">เวลาทั้งหมดเป็นเวลาไทย · ตอนนี้ {formatThai(now)}</p>
+        {logoutAction && (
+          <form action={logoutAction} className="logout">
+            <button className="btn btn-ghost">ออกจากระบบ</button>
+          </form>
+        )}
       </header>
 
       {/* ---------- แถบบน 3 ตัวเลข ---------- */}

@@ -1,4 +1,4 @@
-import { supabaseRpc } from '@/lib/db/supabase';
+import { dbRpc } from '@/lib/db/neon';
 import { LiveSearch } from '@/components/search/LiveSearch';
 import { liveSearchAction } from './actions';
 
@@ -11,7 +11,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
   let jobs: Job[] = [];
   let error = false;
   try {
-    jobs = await supabaseRpc().call<Job[]>('search_jobs', { p_q: q, p_now: new Date().toISOString(), p_limit: 50 });
+    jobs = await dbRpc().call<Job[]>('search_jobs', { p_q: q, p_now: new Date().toISOString(), p_limit: 50 });
   } catch {
     error = true;
   }

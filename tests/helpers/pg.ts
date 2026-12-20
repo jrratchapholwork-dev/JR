@@ -1,35 +1,24 @@
-// Postgres จริงในหน่วยความจำ (PGlite) + รันไฟล์ migration ตัวเดียวกับที่ใช้บน Supabase
+// Postgres จริงในหน่วยความจำ (PGlite) + รันไฟล์ SQL ตัวเดียวกับที่ใช้บน Neon
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Rpc } from '@/lib/db/rpc';
+import { buildRpcSql } from '@/lib/db/rpcSql';
 
-const MIGRATION = readFileSync(path.resolve(__dirname, '../../supabase/migrations/001_init.sql'), 'utf8');
+const MIGRATION = readFileSync(path.resolve(__dirname, '../../db/schema.sql'), 'utf8');
 
 export type TestRpc = Rpc & { calls: string[] };
 
 export async function freshDb() {
   const db = new PGlite();
-  // บทบาทที่ Supabase มีให้อยู่แล้ว
-  await db.exec('create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;');
   await db.exec(MIGRATION);
-  // Supabase ให้สิทธิ์ตารางกับ anon/authenticated โดยค่าเริ่มต้น (RLS คือสิ่งที่กันไว้)
-  await db.exec(
-    'grant usage on schema public to anon, authenticated, service_role; ' +
-      'grant all on all tables in schema public to anon, authenticated, service_role;',
-  );
   const calls: string[] = [];
   const rpc: TestRpc = {
     calls,
     async call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
       calls.push(fn);
-      const keys = Object.keys(args);
-      const params = keys.map((k, i) => k + ' => $' + (i + 1)).join(', ');
-      const values = keys.map((k) => {
-        const v = args[k];
-        return v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
-      });
-      const res = await db.query<{ r: T }>('select public.' + fn + '(' + params + ') as r', values);
+      const { text, values } = buildRpcSql(fn, args);
+      const res = await db.query<{ r: T }>(text, values);
       return res.rows[0]?.r as T;
     },
   };

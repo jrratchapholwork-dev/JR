@@ -9,8 +9,8 @@ vi.mock('next/navigation', () => ({
   },
 }));
 const rpcCalls = vi.hoisted(() => [] as string[]);
-vi.mock('@/lib/db/supabase', () => ({
-  supabaseRpc: () => ({
+vi.mock('@/lib/db/neon', () => ({
+  dbRpc: () => ({
     call: async (fn: string) => {
       rpcCalls.push(fn);
       return { ok: true };

@@ -1,14 +1,14 @@
 import 'server-only';
-import { createServerSupabase } from '../supabase/server';
+import { cookies } from 'next/headers';
+import { SESSION_COOKIE, authConfig, verifySessionToken } from './token';
 
-/** อีเมลของคนที่ล็อกอินอยู่ (ตรวจกับ Supabase จริงทุกครั้ง ไม่เชื่อ cookie อย่างเดียว) */
+/** อีเมลของ admin ถ้ามีบัตรผ่านที่ถูกต้อง (ตรวจลายเซ็นทุกครั้ง) ไม่มี = null */
 export async function getCurrentUserEmail(): Promise<string | null> {
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) return null;
+  const cfg = authConfig(process.env);
+  if (!cfg) return null;
   try {
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) return null;
-    return data.user.email ?? null;
+    const token = (await cookies()).get(SESSION_COOKIE)?.value;
+    return (await verifySessionToken(token, cfg, new Date())) ? cfg.email : null;
   } catch {
     return null;
   }

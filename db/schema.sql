@@ -1,7 +1,8 @@
 -- =====================================================================
--- แอปหางานกรุงเทพ: ตาราง + ฟังก์ชัน + สิทธิ์
+-- แอปหางานกรุงเทพ: ตาราง + ฟังก์ชัน + สิทธิ์ (สำหรับ Neon / Postgres)
+-- วิธีใช้: วางทั้งไฟล์ใน Neon > SQL Editor แล้วกด Run (รันซ้ำได้ ไม่ทำข้อมูลเดิมพัง)
 -- เวลาเก็บเป็น timestamptz (UTC) ทั้งหมด "วัน" ของโควตา/การเช็กใช้เวลาไทย (Asia/Bangkok)
--- ทุกฟังก์ชันรับ p_now เพื่อให้ทดสอบได้ และถูกเรียกจากเซิร์ฟเวอร์ด้วย service role เท่านั้น
+-- ทุกฟังก์ชันรับ p_now เพื่อให้ทดสอบได้ และถูกเรียกจากเซิร์ฟเวอร์ของเว็บเท่านั้น (ผ่าน DATABASE_URL)
 -- =====================================================================
 
 -- ---------- ตาราง ----------
@@ -95,6 +96,13 @@ insert into public.manual_sources (name, approx_count, checked_on, permission_st
   ('JobTopGun',  3959, date '2026-12-20', 'ยังไม่ขอ', '')
 on conflict (name) do nothing;
 
+-- ล็อกอิน admin ผิด (ไว้กันการสุ่มเดารหัสผ่าน)
+create table if not exists public.login_failures (
+  id bigint generated always as identity primary key,
+  at timestamptz not null
+);
+create index if not exists login_failures_at_idx on public.login_failures (at);
+
 -- ---------- สิทธิ์ (RLS) ----------
 alter table public.jobs            enable row level security;
 alter table public.cron_runs       enable row level security;
@@ -103,9 +111,9 @@ alter table public.api_usage       enable row level security;
 alter table public.live_checks     enable row level security;
 alter table public.manual_sources  enable row level security;
 alter table public.company_sources enable row level security;
--- คนทั่วไปอ่านได้เฉพาะตารางงาน (อ่านอย่างเดียว) ตารางอื่นไม่มี policy = เข้าไม่ได้เลย
+-- ไม่มี policy เลย = บัญชีอื่นนอกจากเจ้าของฐานข้อมูลอ่าน/เขียนไม่ได้ (เว็บใช้บัญชีเจ้าของผ่าน DATABASE_URL)
 drop policy if exists jobs_public_read on public.jobs;
-create policy jobs_public_read on public.jobs for select to anon, authenticated using (true);
+alter table public.login_failures  enable row level security;
 
 -- ---------- ฟังก์ชันช่วย ----------
 
@@ -415,17 +423,33 @@ returns jsonb language sql stable as $$
   )
 $$;
 
--- ---------- สิทธิ์เรียกฟังก์ชัน: เฉพาะเซิร์ฟเวอร์ (service_role) ----------
-revoke execute on all functions in schema public from public;
-do $$
+-- ---------- ล็อกอิน admin: ผิด 5 ครั้งใน 15 นาที = ล็อก 15 นาที ----------
+create or replace function public.login_status(p_now timestamptz)
+returns jsonb language sql stable as $$
+  with recent as (
+    select count(*) as n, max(at) as last_at from public.login_failures
+    where at > p_now - interval '15 minutes'
+  )
+  select case when n >= 5
+    then jsonb_build_object('locked', true, 'retry_at', last_at + interval '15 minutes')
+    else jsonb_build_object('locked', false) end
+  from recent
+$$;
+
+create or replace function public.record_login_failure(p_now timestamptz)
+returns jsonb language plpgsql as $$
 begin
-  if exists (select 1 from pg_roles where rolname = 'anon') then
-    execute 'revoke execute on all functions in schema public from anon';
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'authenticated') then
-    execute 'revoke execute on all functions in schema public from authenticated';
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'service_role') then
-    execute 'grant execute on all functions in schema public to service_role';
-  end if;
+  perform pg_advisory_xact_lock(hashtext('login_failures'));
+  insert into public.login_failures (at) values (p_now);
+  delete from public.login_failures where at < p_now - interval '1 day';
+  return public.login_status(p_now);
 end $$;
+
+create or replace function public.clear_login_failures()
+returns boolean language sql as $$
+  delete from public.login_failures;
+  select true
+$$;
+
+-- ---------- สิทธิ์เรียกฟังก์ชัน: เฉพาะเจ้าของฐานข้อมูล (คือบัญชีที่เว็บใช้) ----------
+revoke execute on all functions in schema public from public;

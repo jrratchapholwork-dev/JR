@@ -1,16 +1,30 @@
 'use server';
 
-import { headers } from 'next/headers';
-import { createServerSupabase } from '@/lib/supabase/server';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { dbRpc } from '@/lib/db/neon';
+import { handleLogin } from '@/lib/auth/login';
+import { SESSION_COOKIE, SESSION_DAYS } from '@/lib/auth/token';
 
-export async function sendMagicLink(_prev: { message: string } | null, fd: FormData) {
-  const email = String(fd.get('email') ?? '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { message: 'อีเมลไม่ถูกต้อง' };
-  const h = await headers();
-  const origin = `${h.get('x-forwarded-proto') ?? 'https'}://${h.get('host')}`;
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/auth/callback` } });
-  // ตอบเหมือนกันทุกกรณี ไม่บอกว่าอีเมลนี้มีสิทธิ์อะไร
-  if (error) return { message: 'ส่งลิงก์ไม่สำเร็จ ลองใหม่อีกครั้ง' };
-  return { message: 'ส่งลิงก์ล็อกอินไปที่อีเมลแล้ว เปิดอีเมลแล้วกดลิงก์ได้เลย' };
+export async function loginAction(_prev: { message: string } | null, fd: FormData) {
+  let res;
+  try {
+    res = await handleLogin(fd, { rpc: dbRpc(), env: process.env });
+  } catch {
+    return { message: 'ระบบขัดข้อง ลองใหม่อีกครั้ง' };
+  }
+  if (!res.ok) return { message: res.message };
+  (await cookies()).set(SESSION_COOKIE, res.token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_DAYS * 24 * 60 * 60,
+  });
+  return { message: res.message };
+}
+
+export async function logoutAction() {
+  (await cookies()).delete(SESSION_COOKIE);
+  redirect('/');
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { runIngest } from '@/lib/ingest/run';
-import { supabaseRpc } from '@/lib/db/supabase';
+import { dbRpc } from '@/lib/db/neon';
 import { isAuthorizedCron } from '@/lib/cronAuth';
 
 export const runtime = 'nodejs';
@@ -12,6 +12,6 @@ export async function GET(req: Request) {
   if (!isAuthorizedCron(req.headers.get('authorization'), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
-  const result = await runIngest({ rpc: supabaseRpc() });
+  const result = await runIngest({ rpc: dbRpc() });
   return NextResponse.json(result);
 }

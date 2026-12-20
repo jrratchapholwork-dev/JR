@@ -1,46 +1,40 @@
 // ด่านแรก (middleware): /admin สำหรับคนที่ไม่ใช่ admin = หน้า 404 ธรรมดา
-import { test, expect, vi, afterEach } from 'vitest';
+import { test, expect, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
-
-const user = vi.hoisted(() => ({ email: null as string | null }));
-vi.mock('@supabase/ssr', () => ({
-  createServerClient: () => ({ auth: { getUser: async () => ({ data: { user: user.email ? { email: user.email } : null } }) } }),
-}));
-
 import { middleware } from '@/middleware';
+import { SESSION_COOKIE, authConfig, createSessionToken } from '@/lib/auth/token';
 
+const ENV = { ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'correct-horse-battery', SESSION_SECRET: 'x'.repeat(40) };
 const rewrite = (r: Response) => r.headers.get('x-middleware-rewrite') ?? '';
 
+function setEnv() {
+  Object.assign(process.env, ENV);
+}
 afterEach(() => {
-  delete process.env.SUPABASE_URL;
-  delete process.env.SUPABASE_ANON_KEY;
-  delete process.env.ADMIN_EMAIL;
-  user.email = null;
+  for (const k of Object.keys(ENV)) delete process.env[k];
 });
 
-function setEnv() {
-  process.env.SUPABASE_URL = 'https://x.supabase.co';
-  process.env.SUPABASE_ANON_KEY = 'anon';
-  process.env.ADMIN_EMAIL = 'boss@example.com';
+function req(path: string, token?: string) {
+  const r = new NextRequest('http://localhost' + path);
+  if (token) r.cookies.set(SESSION_COOKIE, token);
+  return r;
 }
 
-test('ยังไม่ได้ตั้งค่า Supabase -> /admin เป็น 404', async () => {
-  const r = await middleware(new NextRequest('http://localhost/admin'));
-  expect(rewrite(r)).toContain('/_not-found-page');
+test('ยังไม่ได้ตั้งค่าลับ -> /admin เป็น 404 แม้มี cookie', async () => {
+  const token = await createSessionToken(authConfig(ENV)!, new Date());
+  expect(rewrite(await middleware(req('/admin', token)))).toContain('/_not-found-page');
 });
 
-test('ไม่ได้ล็อกอิน / ล็อกอินด้วยอีเมลอื่น -> 404', async () => {
+test('ไม่ได้ล็อกอิน / cookie ปลอม -> 404', async () => {
   setEnv();
-  expect(rewrite(await middleware(new NextRequest('http://localhost/admin')))).toContain('/_not-found-page');
-  user.email = 'other@example.com';
-  expect(rewrite(await middleware(new NextRequest('http://localhost/admin/x')))).toContain('/_not-found-page');
+  expect(rewrite(await middleware(req('/admin')))).toContain('/_not-found-page');
+  expect(rewrite(await middleware(req('/admin/x', 'v1.9999999999.' + 'a'.repeat(64))))).toContain('/_not-found-page');
 });
 
 test('admin -> เข้าได้ / หน้าอื่นไม่โดนบล็อก', async () => {
   setEnv();
-  user.email = 'BOSS@example.com';
-  expect(rewrite(await middleware(new NextRequest('http://localhost/admin')))).toBe('');
-  user.email = null;
-  expect(rewrite(await middleware(new NextRequest('http://localhost/')))).toBe('');
-  expect(rewrite(await middleware(new NextRequest('http://localhost/administrator')))).toBe('');
+  const token = await createSessionToken(authConfig(ENV)!, new Date());
+  expect(rewrite(await middleware(req('/admin', token)))).toBe('');
+  expect(rewrite(await middleware(req('/')))).toBe('');
+  expect(rewrite(await middleware(req('/administrator')))).toBe('');
 });
